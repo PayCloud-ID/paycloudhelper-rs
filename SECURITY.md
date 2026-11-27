@@ -15,7 +15,7 @@ The following temporary exception remains after the 2026-09-08 dependency refres
 
 | Advisory | Dependency path | Reason and removal condition |
 |---|---|---|
-| RUSTSEC-2023-0071 | Direct SNAP-BI `rsa`; transitive `jsonwebtoken` | RustCrypto `rsa` has no patched release. Preserve the frozen SNAP-BI RSA contract, avoid exposing local signing timing, and remove the exception when a fixed release is available. |
+| RUSTSEC-2023-0071 | — | **Resolved (PA-711, 2026-11-27):** `rsa` 0.10.0 (patched) and `jsonwebtoken` 12.0.0 (rsa 0.10). No rsa 0.9 left in the graph; the `deny.toml` / `.cargo/audit.toml` exceptions are removed. Signature bytes are pinned by `crates/pc-snapbi/tests/rsa_jwt_upgrade_compat.rs`. |
 
 The Lapin 4 and Tonic 0.14 migration removed `instant` and `rustls-pemfile`
 from the resolved dependency graph. Their advisory exceptions

@@ -2,9 +2,9 @@
 [advisories]
 version = 2
 yanked = "deny"
-ignore = [
-    { id = "RUSTSEC-2023-0071", reason = "No patched rsa release exists; required directly for the frozen SNAP-BI RSA contract and transitively by jsonwebtoken. Track upstream and remove this exception as soon as a fixed release is available." },
-]
+# PA-711: RUSTSEC-2023-0071 exception removed; rsa 0.10.0 (patched) is the only
+# rsa in the graph (direct and via jsonwebtoken 12).
+ignore = []
 
 [licenses]
 version = 2

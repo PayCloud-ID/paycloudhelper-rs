@@ -9,7 +9,7 @@
 //! TEST-ONLY KEY: a synthetic 2048-bit key generated for this file, never used
 //! by any service, partner or environment.
 
-const TEST_ONLY_PRIVATE_KEY_PEM: &str = r#"-----BEGIN RSA PRIVATE KEY-----
+const TEST_ONLY_PRIVATE_KEY_PEM: &str = r"-----BEGIN RSA PRIVATE KEY-----
 MIIEowIBAAKCAQEArEl3xt5KaIauGH9FoLgKh7PXrdyeSOkYgau2lfPyW0+ZEGQR
 wnwOfs2q7D2Hnfe/BcLJDhCHK0IoGN5L8NMBhk7pki8/iPnyoUlA8lQ2fFZRShV9
 4LoFR79dP+wxoI/E7FzM4pIi8PPpb9/5JW1Qmpj/qDgXWXbCrWDQaDUvZ7P1cKfO
@@ -36,9 +36,9 @@ YgFZVQKBgFRxaqxbhS3zoy3xqwCRK5YrZ7lmC5+QJJ56N3IoPQ22nVKGMPGshivK
 tyy5/2pBRYyhjPaqYGUyy5lEGviVpeaEe/1+QskPVMKvQcv+h98O4mUXhYE3b3Gv
 tCj3rjn+C/Hz+oFfP4l2k4vVVkNzohznMytc/UesF3OP8RZsYwIN
 -----END RSA PRIVATE KEY-----
-"#;
+";
 
-const TEST_ONLY_PUBLIC_KEY_PEM: &str = r#"-----BEGIN PUBLIC KEY-----
+const TEST_ONLY_PUBLIC_KEY_PEM: &str = r"-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArEl3xt5KaIauGH9FoLgK
 h7PXrdyeSOkYgau2lfPyW0+ZEGQRwnwOfs2q7D2Hnfe/BcLJDhCHK0IoGN5L8NMB
 hk7pki8/iPnyoUlA8lQ2fFZRShV94LoFR79dP+wxoI/E7FzM4pIi8PPpb9/5JW1Q
@@ -47,7 +47,7 @@ JBh1HaO7Uot9bFiR/6ruquTxuWvQ/GXHfpLsBRv/fNS+n60HW4l94T5SVkyHGL7k
 zn2BuZn0XPkhZni8nxf+Y0FmyaYfKyhnLH1rdCiNAagPuQBR4pDHrnt6cvUd75Bu
 VwIDAQAB
 -----END PUBLIC KEY-----
-"#;
+";
 
 const CLIENT_KEY: &str = "PA711-CLIENT-KEY";
 const TIMESTAMP: &str = "2026-11-27T10:00:00+07:00";
@@ -61,27 +61,57 @@ const GOLDEN_JWT: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwYTcxM
 #[test]
 fn rsa_sign_reproduces_the_pre_upgrade_signature_bytes() {
     let sig = pc_snapbi::rsa_sign(TEST_ONLY_PRIVATE_KEY_PEM, CLIENT_KEY, TIMESTAMP).unwrap();
-    assert_eq!(sig, GOLDEN_SIGNATURE_B64, "signature bytes changed across the rsa upgrade");
+    assert_eq!(
+        sig, GOLDEN_SIGNATURE_B64,
+        "signature bytes changed across the rsa upgrade"
+    );
 }
 
 #[test]
 fn rsa_verify_accepts_the_pre_upgrade_signature() {
-    assert!(pc_snapbi::rsa_verify(TEST_ONLY_PUBLIC_KEY_PEM, CLIENT_KEY, TIMESTAMP, GOLDEN_SIGNATURE_B64).unwrap());
+    assert!(pc_snapbi::rsa_verify(
+        TEST_ONLY_PUBLIC_KEY_PEM,
+        CLIENT_KEY,
+        TIMESTAMP,
+        GOLDEN_SIGNATURE_B64
+    )
+    .unwrap());
 }
 
 #[test]
 fn rsa_verify_rejects_a_tampered_message_or_signature() {
-    assert!(!pc_snapbi::rsa_verify(TEST_ONLY_PUBLIC_KEY_PEM, CLIENT_KEY, "2026-11-27T10:00:01+07:00", GOLDEN_SIGNATURE_B64).unwrap_or(false));
-    assert!(!pc_snapbi::rsa_verify(TEST_ONLY_PUBLIC_KEY_PEM, "OTHER-CLIENT", TIMESTAMP, GOLDEN_SIGNATURE_B64).unwrap_or(false));
+    assert!(!pc_snapbi::rsa_verify(
+        TEST_ONLY_PUBLIC_KEY_PEM,
+        CLIENT_KEY,
+        "2026-11-27T10:00:01+07:00",
+        GOLDEN_SIGNATURE_B64
+    )
+    .unwrap_or(false));
+    assert!(!pc_snapbi::rsa_verify(
+        TEST_ONLY_PUBLIC_KEY_PEM,
+        "OTHER-CLIENT",
+        TIMESTAMP,
+        GOLDEN_SIGNATURE_B64
+    )
+    .unwrap_or(false));
     let mut bad = GOLDEN_SIGNATURE_B64.as_bytes().to_vec();
     bad[10] = if bad[10] == b'A' { b'B' } else { b'A' };
-    assert!(!pc_snapbi::rsa_verify(TEST_ONLY_PUBLIC_KEY_PEM, CLIENT_KEY, TIMESTAMP, std::str::from_utf8(&bad).unwrap()).unwrap_or(false));
+    assert!(!pc_snapbi::rsa_verify(
+        TEST_ONLY_PUBLIC_KEY_PEM,
+        CLIENT_KEY,
+        TIMESTAMP,
+        std::str::from_utf8(&bad).unwrap()
+    )
+    .unwrap_or(false));
 }
 
 #[test]
 fn verify_jwt_rs256_accepts_a_pre_upgrade_token() {
     let claims = pc_snapbi::verify_jwt_rs256(TEST_ONLY_PUBLIC_KEY_PEM, GOLDEN_JWT).unwrap();
-    assert_eq!(claims.extra.get("sub").and_then(|v| v.as_str()), Some("pa711-golden"));
+    assert_eq!(
+        claims.extra.get("sub").and_then(|v| v.as_str()),
+        Some("pa711-golden")
+    );
 }
 
 #[test]
@@ -94,10 +124,21 @@ fn verify_jwt_rs256_rejects_a_tampered_token() {
 
 #[test]
 fn errors_never_contain_private_key_material() {
-    let err = pc_snapbi::rsa_sign("-----BEGIN RSA PRIVATE KEY-----\nnot-a-key\n-----END RSA PRIVATE KEY-----", CLIENT_KEY, TIMESTAMP).unwrap_err();
+    let err = pc_snapbi::rsa_sign(
+        "-----BEGIN RSA PRIVATE KEY-----\nnot-a-key\n-----END RSA PRIVATE KEY-----",
+        CLIENT_KEY,
+        TIMESTAMP,
+    )
+    .unwrap_err();
     let msg = format!("{err:#}");
     assert!(!msg.contains("BEGIN"), "error leaks key material: {msg}");
-    let key_body: String = TEST_ONLY_PRIVATE_KEY_PEM.lines().nth(1).unwrap_or_default().to_string();
+    let key_body: String = TEST_ONLY_PRIVATE_KEY_PEM
+        .lines()
+        .nth(1)
+        .unwrap_or_default()
+        .to_string();
     let err = pc_snapbi::rsa_verify("garbage", CLIENT_KEY, TIMESTAMP, GOLDEN_SIGNATURE_B64);
-    if let Err(e) = err { assert!(!format!("{e:#}").contains(&key_body)); }
+    if let Err(e) = err {
+        assert!(!format!("{e:#}").contains(&key_body));
+    }
 }
