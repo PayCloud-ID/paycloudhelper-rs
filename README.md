@@ -58,15 +58,15 @@ connections per address and re-resolve on that interval.
 
 ```toml
 [dependencies]
-pc-config = { git = "ssh://git@github.com/PayCloud-ID/paycloudhelper-rs", tag = "v1.0.2" }
-pc-log    = { git = "ssh://git@github.com/PayCloud-ID/paycloudhelper-rs", tag = "v1.0.2" }
+pc-config = { git = "ssh://git@github.com/PayCloud-ID/paycloudhelper-rs", tag = "v1.8.0" }
+pc-log    = { git = "ssh://git@github.com/PayCloud-ID/paycloudhelper-rs", tag = "v1.8.0" }
 # ...only the crates the service needs
 ```
 
 Or via the umbrella, feature-gated:
 
 ```toml
-paycloudhelper = { git = "ssh://git@github.com/PayCloud-ID/paycloudhelper-rs", tag = "v1.0.2",
+paycloudhelper = { git = "ssh://git@github.com/PayCloud-ID/paycloudhelper-rs", tag = "v1.8.0",
                    default-features = false, features = ["config", "log", "redis", "snapbi", "http"] }
 ```
 

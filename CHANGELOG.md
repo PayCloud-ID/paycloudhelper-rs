@@ -67,6 +67,36 @@ recorded here with the reason.
   **Not fixed here:** aligning it changes behaviour for a consumer already
   pinned to `v1.0.2`, so the call is the helper owner's.
 
+## [1.8.0] - 2026-12-02
+
+### Changed
+- `pc-snapbi` moves to `rsa` 0.10.0 and `jsonwebtoken` 12.0.0 (PA-711).
+  `jsonwebtoken` 12.0.0 is the first release on `rsa` 0.10, so the two move
+  together and `rsa` 0.9 is no longer in the graph. **Wire output is unchanged:**
+  golden vectors captured from the previous code (`rsa` 0.9.10, `jsonwebtoken` 11)
+  in `pc-snapbi/tests/rsa_jwt_upgrade_compat.rs` prove identical `rsa_sign` bytes
+  (PKCS#1 v1.5 is deterministic), verification of the old signature and of a
+  pre-upgrade RS256 JWT, and tamper rejection; the Go algorithm vectors pass.
+- **Rust API note:** `pc-snapbi` key helpers (`private_key_from_pem`,
+  `public_key_from_pem`) now return the `rsa` 0.10 types (`PrivateKey`,
+  `PublicKey`; `RsaPrivateKey`/`RsaPublicKey` are deprecated aliases of the same
+  types). A consumer that passes them into its own `rsa` 0.9 code must move to
+  `rsa` 0.10 with this tag. No wire-visible change, hence a minor release.
+
+### Security
+- RUSTSEC-2023-0071 (`rsa` Marvin) resolved by `rsa` 0.10.0; the exception is
+  removed from `deny.toml` and `.cargo/audit.toml`. `crypto-bigint` moves to 0.7,
+  which also clears RUSTSEC-2026-0385 and RUSTSEC-2026-0387.
+- Lockfile-only updates to patched releases: `quinn-proto` 0.11.19, `quinn-udp`
+  0.5.16, `rustls` 0.23.46, `rustls-webpki` 0.103.17, `webpki-roots` and
+  `webpki-root-certs` 1.0.12, `url` 2.5.9, `curve25519-dalek` 5.1.0
+  (RUSTSEC-2026-0620), `tokio` 1.54.1 (RUSTSEC-2026-0386, unsound) and
+  `async-executor` 1.14.1 (1.14.0 was yanked). `cargo audit` reports no
+  findings and `cargo deny check` passes.
+
+### Changed (docs)
+- `README.md` pin examples name `v1.8.0` (they still named `v1.0.2`).
+
 ## [1.7.1] - 2026-11-20
 
 ### Fixed
