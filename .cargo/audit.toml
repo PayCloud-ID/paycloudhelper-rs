@@ -1,6 +1,5 @@
 # Keep this list aligned with deny.toml and SECURITY.md. These exceptions have
 # no fixed upstream release; all other advisories remain fatal.
 [advisories]
-ignore = [
-    "RUSTSEC-2023-0071",
-]
+# PA-711: RUSTSEC-2023-0071 removed (rsa 0.10.0).
+ignore = []

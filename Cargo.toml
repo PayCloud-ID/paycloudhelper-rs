@@ -73,13 +73,13 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "mul
 # crypto (pc-snapbi)
 hmac = "0.13.0"
 sha2 = "0.11"
-rsa = { version = "0.9", features = ["sha2"] }
+rsa = { version = "0.10", features = ["pkcs1v15"] }
 aes-gcm = "0.11.1"
 pkcs1 = "0.7"
 pkcs8 = "0.11.0"
 pem = "4.0.0"
 base64 = "0.23.1"
-jsonwebtoken = { version = "11.0.0", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 md-5 = "0.11.0"
 subtle = "2"
 regex = "1"

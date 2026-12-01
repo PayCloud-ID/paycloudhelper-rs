@@ -36,7 +36,7 @@ use rsa::pkcs8::DecodePublicKey;
 // RSA 0.9 uses digest 0.10; its re-export keeps signing on the matching SHA-2 API.
 use rsa::sha2::Sha256 as RsaSha256;
 use rsa::signature::{SignatureEncoding, Signer, Verifier};
-use rsa::{RsaPrivateKey, RsaPublicKey};
+use rsa::{PrivateKey, PublicKey};
 
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use serde::{Deserialize, Serialize};
@@ -267,8 +267,8 @@ pub fn rsa_verify(pub_pem: &str, client_key: &str, ts: &str, sig_b64: &str) -> R
 /// `parsePublicKey` helpers which accept only the `PUBLIC KEY` block type.
 /// The Go code has no PKCS#1 fallback, so neither does this.
 /// mirrors: `adicrypto.PEMBytesToPublicKey` + `helpers.BytesToPublicKey`
-pub fn public_key_from_pem(pem: &str) -> Result<RsaPublicKey> {
-    RsaPublicKey::from_public_key_pem(pem).context("failed to parse PKIX/SPKI RSA public key")
+pub fn public_key_from_pem(pem: &str) -> Result<PublicKey> {
+    PublicKey::from_public_key_pem(pem).context("failed to parse PKIX/SPKI RSA public key")
 }
 
 /// Parse an RSA private key from a **PKCS#1** PEM block (`-----BEGIN RSA PRIVATE KEY-----`).
@@ -277,8 +277,8 @@ pub fn public_key_from_pem(pem: &str) -> Result<RsaPublicKey> {
 /// `x509.ParsePKCS1PrivateKey`, which accept only the `RSA PRIVATE KEY`
 /// block type. The Go code has no PKCS#8 fallback, so neither does this.
 /// mirrors: `helpers.parsePrivateKey` + `helpers.ValidatePrivateKey`
-pub fn private_key_from_pem(pem: &str) -> Result<RsaPrivateKey> {
-    RsaPrivateKey::from_pkcs1_pem(pem).context("failed to parse PKCS#1 RSA private key")
+pub fn private_key_from_pem(pem: &str) -> Result<PrivateKey> {
+    PrivateKey::from_pkcs1_pem(pem).context("failed to parse PKCS#1 RSA private key")
 }
 
 // ---------------------------------------------------------------------------
@@ -426,11 +426,11 @@ mod tests {
     use jsonwebtoken::{encode, EncodingKey, Header};
     use rsa::pkcs1::EncodeRsaPrivateKey;
     use rsa::pkcs8::{EncodePublicKey, LineEnding};
-    use rsa::rand_core::OsRng as RsaOsRng;
+    use rsa::Generate;
 
-    fn test_keypair() -> (RsaPrivateKey, RsaPublicKey) {
-        let priv_key = RsaPrivateKey::new(&mut RsaOsRng, 2048).expect("generate RSA key");
-        let pub_key = RsaPublicKey::from(&priv_key);
+    fn test_keypair() -> (PrivateKey, PublicKey) {
+        let priv_key = PrivateKey::generate();
+        let pub_key = PublicKey::from(&priv_key);
         (priv_key, pub_key)
     }
 
@@ -605,7 +605,7 @@ mod tests {
         let hs_token = encode(
             &Header::new(Algorithm::HS256),
             &mint,
-            &EncodingKey::from_secret(b"shared-secret"),
+            &EncodingKey::from_secret(b"shared-secret").expect("HS256 key"),
         )
         .unwrap();
         assert!(verify_jwt_rs256(&pub_pem, &hs_token).is_err());
