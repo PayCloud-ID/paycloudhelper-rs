@@ -19,6 +19,13 @@ recorded here with the reason.
 ## [Unreleased]
 
 ### Added
+- `pc-audit::TransactionTrace` gains `start_time` (`startTime`, span start, RFC3339) and
+  `token_id` (`tokenId`, the merchant JWT `jti`, never the token), both omitted when
+  empty and `#[serde(default)]` on decode (PA-839). New `TransactionTrace::finish_span(end, elapsed)`
+  stamps `event_time` = `end`, `start_time` = `end - elapsed` and, for non-milestones,
+  `duration_ms` = elapsed rounded up to whole ms with a 1 ms floor, so a measured sub-ms
+  hop (a cached vendor token) is no longer dropped by the zero-skip. `end` comes from the
+  caller, so the offset is the caller's. Call it only on hops that measure a duration.
 - `pc-amqp::AmqpClient::publish_to` (arbitrary routing key + caller properties)
   and `AmqpClient::reply` (answer a delivery on its own `reply_to` queue,
   inheriting the requester's correlation ID). The queue-bound publishers could

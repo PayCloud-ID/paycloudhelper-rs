@@ -277,6 +277,10 @@ pub struct TransactionTrace {
     pub external_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub request_id: String,
+    /// Merchant JWT id (`jti`, a random UUID, never the token itself). Links a
+    /// `merchant.b2b_token` record to the QR records that used the token.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub token_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub traceparent: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -299,7 +303,34 @@ pub struct TransactionTrace {
     pub error_code: String,
     #[serde(skip_serializing_if = "is_zero_i64")]
     pub duration_ms: i64,
+    /// Span start (RFC3339, nanosecond precision). Set by [`Self::finish_span`];
+    /// omitted when empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub start_time: String,
     pub event_time: String,
+}
+
+impl TransactionTrace {
+    /// Stamp a finished span. `end` comes from the caller, so the offset is the
+    /// caller's (qoinhub/semar `timezone::now()`), not pc-audit's private
+    /// `local_now()`.
+    ///
+    /// `event_time` is `end`, `start_time` is `end - elapsed`. For non-milestone
+    /// records `duration_ms` is `elapsed` rounded up to whole milliseconds with a
+    /// floor of 1 ms, so a measured sub-millisecond hop (for example a cached
+    /// vendor token) is never stored as 0, which `duration_ms`'s skip predicate
+    /// would drop. Call it only on hops that measure a duration; a hop that
+    /// never measures keeps no `duration_ms`.
+    pub fn finish_span(&mut self, end: time::OffsetDateTime, elapsed: std::time::Duration) {
+        let fmt = &time::format_description::well_known::Rfc3339;
+        let start = end - elapsed;
+        self.event_time = end.format(fmt).unwrap_or_default();
+        self.start_time = start.format(fmt).unwrap_or_default();
+        if self.kind != TRACE_KIND_MILESTONE {
+            let ms = elapsed.as_nanos().div_ceil(1_000_000);
+            self.duration_ms = i64::try_from(ms).unwrap_or(i64::MAX).max(1);
+        }
+    }
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde skip predicate requires `&T`.
@@ -732,6 +763,7 @@ mod tests {
             ticket_id: "tkt-1".into(),
             external_id: "ext-1".into(),
             request_id: "req-1".into(),
+            token_id: String::new(),
             traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".into(),
             callback_direction: "paycloud_to_merchant".into(),
             attempt_id: "T26100014964329:1:2".into(),
@@ -747,8 +779,160 @@ mod tests {
             message: "ok".into(),
             error_code: "00".into(),
             duration_ms: 42,
+            start_time: String::new(),
             event_time: "2026-10-09T11:54:24.123456789+07:00".into(),
         }
+    }
+
+    /// Byte-exact body shared with paycloudhelper `goldenTransactionTraceSpanJSON`.
+    const GOLDEN_TRANSACTION_TRACE_SPAN_JSON: &str = r#"{"v":1,"event":"merchant.qr_mpm_generate","kind":"hop","leg":"create_order","direction":"inbound","service":"createordersnap-manager","function":"","transport":"http","status":"success","merchantCode":"202610001","requestId":"req-1","tokenId":"0b6f1c2e-5d1a-4c55-9a0e-3f1f7d2a9b10","durationMs":704,"startTime":"2026-12-08T18:20:05.818+07:00","eventTime":"2026-12-08T18:20:06.522+07:00"}"#;
+
+    fn fixed_end() -> time::OffsetDateTime {
+        time::macros::datetime!(2026-12-08 18:20:05.863 +07:00)
+    }
+
+    fn rfc3339(t: time::OffsetDateTime) -> String {
+        t.format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    }
+
+    #[test]
+    fn start_time_and_token_id_match_go_golden() {
+        let t = TransactionTrace {
+            v: 1,
+            event: "merchant.qr_mpm_generate".into(),
+            kind: TRACE_KIND_HOP.into(),
+            leg: TRACE_LEG_CREATE_ORDER.into(),
+            direction: TRACE_DIR_INBOUND.into(),
+            service: "createordersnap-manager".into(),
+            transport: "http".into(),
+            status: "success".into(),
+            merchant_code: "202610001".into(),
+            request_id: "req-1".into(),
+            token_id: "0b6f1c2e-5d1a-4c55-9a0e-3f1f7d2a9b10".into(),
+            duration_ms: 704,
+            start_time: "2026-12-08T18:20:05.818+07:00".into(),
+            event_time: "2026-12-08T18:20:06.522+07:00".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_string(&t).unwrap(),
+            GOLDEN_TRANSACTION_TRACE_SPAN_JSON
+        );
+    }
+
+    #[test]
+    fn empty_start_time_and_token_id_are_omitted_and_old_payloads_decode() {
+        let s = serde_json::to_string(&canonical_transaction_trace()).unwrap();
+        assert!(!s.contains("startTime"), "{s}");
+        assert!(!s.contains("tokenId"), "{s}");
+        // An old payload without the new keys still deserializes, with empty values.
+        let back: TransactionTrace = serde_json::from_str(GOLDEN_TRANSACTION_TRACE_JSON).unwrap();
+        assert_eq!(back.start_time, "");
+        assert_eq!(back.token_id, "");
+        // The new keys decode when present. (Other optional fields carry no serde
+        // default in this struct, so start from the full golden and add the keys.)
+        let mut v: serde_json::Value = serde_json::from_str(GOLDEN_TRANSACTION_TRACE_JSON).unwrap();
+        v["tokenId"] = serde_json::json!("0b6f1c2e-5d1a-4c55-9a0e-3f1f7d2a9b10");
+        v["startTime"] = serde_json::json!("2026-12-08T18:20:05.818+07:00");
+        let back: TransactionTrace = serde_json::from_value(v).unwrap();
+        assert_eq!(back.start_time, "2026-12-08T18:20:05.818+07:00");
+        assert_eq!(back.token_id, "0b6f1c2e-5d1a-4c55-9a0e-3f1f7d2a9b10");
+    }
+
+    #[test]
+    fn finish_span_start_is_end_minus_elapsed_in_the_callers_offset() {
+        let end = fixed_end();
+        let elapsed = std::time::Duration::from_micros(300);
+        let mut t = TransactionTrace {
+            kind: TRACE_KIND_HOP.into(),
+            ..Default::default()
+        };
+        t.finish_span(end, elapsed);
+        assert_eq!(t.event_time, rfc3339(end));
+        assert_eq!(t.start_time, rfc3339(end - elapsed));
+        assert_eq!(t.event_time, "2026-12-08T18:20:05.863+07:00");
+        assert!(t.start_time.ends_with("+07:00"), "{}", t.start_time);
+    }
+
+    #[test]
+    fn finish_span_floors_a_measured_sub_ms_hop_to_one_ms() {
+        for elapsed in [
+            std::time::Duration::ZERO,
+            std::time::Duration::from_nanos(1),
+            std::time::Duration::from_micros(300),
+            std::time::Duration::from_nanos(999_999),
+            std::time::Duration::from_millis(1),
+        ] {
+            let mut t = TransactionTrace {
+                kind: TRACE_KIND_HOP.into(),
+                ..Default::default()
+            };
+            t.finish_span(fixed_end(), elapsed);
+            assert_eq!(t.duration_ms, 1, "elapsed {elapsed:?}");
+        }
+        // Just over 1 ms rounds up to 2.
+        let mut t = TransactionTrace {
+            kind: TRACE_KIND_HOP.into(),
+            ..Default::default()
+        };
+        t.finish_span(fixed_end(), std::time::Duration::from_nanos(1_000_001));
+        assert_eq!(t.duration_ms, 2);
+        // A 5 ms + 1 ns span rounds up to 6.
+        t.finish_span(fixed_end(), std::time::Duration::from_nanos(5_000_001));
+        assert_eq!(t.duration_ms, 6);
+    }
+
+    #[test]
+    fn finish_span_sub_ms_serializes_duration_one_not_omitted() {
+        // The cached QoinHub/Semar vendor token: measured, 0 ms after truncation.
+        let mut t = TransactionTrace {
+            kind: TRACE_KIND_HOP.into(),
+            event: "iface.vendor.b2b_token".into(),
+            ..Default::default()
+        };
+        t.finish_span(fixed_end(), std::time::Duration::from_micros(300));
+        let s = serde_json::to_string(&t).unwrap();
+        assert!(s.contains("\"durationMs\":1"), "{s}");
+        assert!(
+            s.contains("\"startTime\":\"2026-12-08T18:20:05.8627+07:00\""),
+            "{s}"
+        );
+    }
+
+    #[test]
+    fn finish_span_milestone_keeps_no_duration() {
+        let mut t = TransactionTrace {
+            kind: TRACE_KIND_MILESTONE.into(),
+            ..Default::default()
+        };
+        t.finish_span(fixed_end(), std::time::Duration::from_millis(2));
+        assert_eq!(t.duration_ms, 0);
+        let s = serde_json::to_string(&t).unwrap();
+        assert!(!s.contains("durationMs"), "{s}");
+        assert!(!t.start_time.is_empty());
+    }
+
+    #[test]
+    fn trace_payload_keeps_a_finished_spans_own_times() {
+        // trace_payload stamps event_time only when empty.
+        let mut t = TransactionTrace {
+            event: "iface.vendor.b2b_token".into(),
+            trx_no: "T1".into(),
+            ..Default::default()
+        };
+        t.finish_span(fixed_end(), std::time::Duration::from_millis(10));
+        let p = trace_payload(t).unwrap().unwrap();
+        let s = serde_json::to_string(&p.data).unwrap();
+        assert!(
+            s.contains("\"eventTime\":\"2026-12-08T18:20:05.863+07:00\""),
+            "{s}"
+        );
+        assert!(
+            s.contains("\"startTime\":\"2026-12-08T18:20:05.853+07:00\""),
+            "{s}"
+        );
+        assert!(s.contains("\"durationMs\":10"), "{s}");
     }
 
     #[test]
