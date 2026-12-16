@@ -69,7 +69,7 @@ recorded here with the reason.
 
 ## [1.10.0] - 2026-12-16
 
-Not tagged at this commit: the owner cuts `v1.10.0` after review.
+Tag [`v1.10.0`] · commit `67b9294` — "chore(release): v1.10.0 — drop the pc-db MySQL pool (PA-981), patched lockfile".
 
 ### Removed
 - `pc-db::PoolConfig::mysql_pool_options` and `PoolConfig::connect_mysql`, and the
@@ -304,3 +304,4 @@ Tag [`v1.0.0`] · commit `48c31a8` — "feat: init helper rust". The initial
 [`v1.0.1`]: https://github.com/PayCloud-ID/paycloudhelper-rs/tree/v1.0.1
 [`v1.0.2`]: https://github.com/PayCloud-ID/paycloudhelper-rs/tree/v1.0.2
 [`v1.9.0`]: https://github.com/PayCloud-ID/paycloudhelper-rs/tree/v1.9.0
+[`v1.10.0`]: https://github.com/PayCloud-ID/paycloudhelper-rs/tree/v1.10.0
