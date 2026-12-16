@@ -19,13 +19,6 @@ recorded here with the reason.
 ## [Unreleased]
 
 ### Added
-- `pc-audit::TransactionTrace` gains `start_time` (`startTime`, span start, RFC3339) and
-  `token_id` (`tokenId`, the merchant JWT `jti`, never the token), both omitted when
-  empty and `#[serde(default)]` on decode (PA-839). New `TransactionTrace::finish_span(end, elapsed)`
-  stamps `event_time` = `end`, `start_time` = `end - elapsed` and, for non-milestones,
-  `duration_ms` = elapsed rounded up to whole ms with a 1 ms floor, so a measured sub-ms
-  hop (a cached vendor token) is no longer dropped by the zero-skip. `end` comes from the
-  caller, so the offset is the caller's. Call it only on hops that measure a duration.
 - `pc-amqp::AmqpClient::publish_to` (arbitrary routing key + caller properties)
   and `AmqpClient::reply` (answer a delivery on its own `reply_to` queue,
   inheriting the requester's correlation ID). The queue-bound publishers could
@@ -73,6 +66,49 @@ recorded here with the reason.
   `services/BiAccessTokenB2b.go`, where the secret is merchant-supplied.
   **Not fixed here:** aligning it changes behaviour for a consumer already
   pinned to `v1.0.2`, so the call is the helper owner's.
+
+## [1.10.0] - 2026-12-16
+
+Not tagged at this commit: the owner cuts `v1.10.0` after review.
+
+### Removed
+- `pc-db::PoolConfig::mysql_pool_options` and `PoolConfig::connect_mysql`, and the
+  `sqlx` `mysql` feature (PA-981). Every environment runs PostgreSQL and MariaDB
+  was switched off on 2026-09-07, so a MySQL pool could only dial a dead host; a
+  new Rust consumer can no longer pick it by mistake. No service used it
+  (semarinterfacers-manager and qoinhubinterfacers-manager use only Redis and
+  RabbitMQ). `Cargo.lock` drops `sqlx-mysql` and its `sha1` dependency. This only
+  removes Rust API and changes nothing on the wire, so it is a minor release, as
+  1.8.0 was. A consumer calling the removed functions fails to compile when it
+  moves to this tag; the Go `phdb` counterpart is unaffected.
+
+### Security
+- Lockfile-only updates so `cargo deny check` and `cargo audit` pass again (both
+  failed on `main` at `v1.9.0`): `serde_json` 1.0.157 (RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650, RUSTSEC-2026-0659), and patched releases replacing yanked
+  `ecdsa` 0.17.1, `pin-project-lite` 0.2.19 and `serde`/`serde_core`/`serde_derive`
+  1.0.230. No manifest change.
+
+### Changed (docs)
+- `README.md` pin examples name `v1.10.0`.
+
+## [1.9.0] - 2026-12-13
+
+Tag [`v1.9.0`] · commit `b491c19` — "Merge pull request #9 from PayCloud-ID/feat/pa839-pc-audit-start-time-token-id".
+
+### Added
+- `pc-audit::TransactionTrace` gains `start_time` (`startTime`, span start, RFC3339) and
+  `token_id` (`tokenId`, the merchant JWT `jti`, never the token), both omitted when
+  empty and `#[serde(default)]` on decode (PA-839). New `TransactionTrace::finish_span(end, elapsed)`
+  stamps `event_time` = `end`, `start_time` = `end - elapsed` and, for non-milestones,
+  `duration_ms` = elapsed rounded up to whole ms with a 1 ms floor, so a measured sub-ms
+  hop (a cached vendor token) is no longer dropped by the zero-skip. `end` comes from the
+  caller, so the offset is the caller's. Call it only on hops that measure a duration.
+
+### Known issues (fixed after this tag)
+- The tag was cut without the version bump: every crate at `v1.9.0` still reports
+  `1.8.0`, and this entry was still under `[Unreleased]`. Fixed in 1.10.0, which
+  bumps the version and records this section.
 
 ## [1.8.0] - 2026-12-02
 
@@ -267,3 +303,4 @@ Tag [`v1.0.0`] · commit `48c31a8` — "feat: init helper rust". The initial
 [`v1.0.0`]: https://github.com/PayCloud-ID/paycloudhelper-rs/tree/v1.0.0
 [`v1.0.1`]: https://github.com/PayCloud-ID/paycloudhelper-rs/tree/v1.0.1
 [`v1.0.2`]: https://github.com/PayCloud-ID/paycloudhelper-rs/tree/v1.0.2
+[`v1.9.0`]: https://github.com/PayCloud-ID/paycloudhelper-rs/tree/v1.9.0
