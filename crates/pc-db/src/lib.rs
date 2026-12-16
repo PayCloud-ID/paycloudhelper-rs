@@ -12,9 +12,12 @@
 //!
 //! * Go's `phdb.Apply` mutates an already-open `*sql.DB`. `sqlx` configures the
 //!   pool *before* it connects, so the analogue of `Apply` is a **builder**
-//!   ([`PoolConfig::pg_pool_options`] / [`PoolConfig::mysql_pool_options`]) that
-//!   returns a configured [`PoolOptions`](sqlx::pool::PoolOptions). Connecting
-//!   is the separate live path ([`PoolConfig::connect_pg`]).
+//!   ([`PoolConfig::pg_pool_options`]) that returns a configured
+//!   [`PoolOptions`](sqlx::pool::PoolOptions). Connecting is the separate live
+//!   path ([`PoolConfig::connect_pg`]).
+//! * PostgreSQL only. Go's `phdb` tunes a `*sql.DB` of either engine; this
+//!   crate dropped its MySQL pool (PA-981) because every environment runs
+//!   PostgreSQL and MariaDB was switched off on 2026-09-07.
 //! * `sqlx` has **no max-idle-connections knob**. Go's `SetMaxIdleConns`
 //!   caps the idle set; `sqlx` instead reaps idle connections via
 //!   `idle_timeout`. [`PoolConfig::max_idle_conns`] is still parsed, validated
@@ -26,10 +29,9 @@
 
 use std::time::Duration;
 
-use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
 use sqlx::pool::PoolOptions;
 use sqlx::postgres::{PgPool, PgPoolOptions};
-use sqlx::{Database, MySql, Postgres};
+use sqlx::{Database, Postgres};
 
 /// Errors produced while validating or building a pool.
 ///
@@ -85,9 +87,8 @@ pub struct PoolConfig {
     /// Maximum time a connection may sit idle before being closed. mirrors:
     /// `PoolConfig.ConnMaxIdleTime`. Applied as `sqlx`'s `idle_timeout`.
     pub conn_max_idle_time: Duration,
-    /// Connection string used by the live [`Self::connect_pg`] /
-    /// [`Self::connect_mysql`] path. Rust-port addition; read from
-    /// `<prefix>_DSN`.
+    /// Connection string used by the live [`Self::connect_pg`] path.
+    /// Rust-port addition; read from `<prefix>_DSN`.
     pub dsn: Option<String>,
 }
 
@@ -175,13 +176,6 @@ impl PoolConfig {
         pool_options::<Postgres>(self, lifetime_with_jitter(self.conn_max_lifetime))
     }
 
-    /// Build configured MySQL pool options (real lifetime jitter applied).
-    ///
-    /// mirrors: `phdb.Apply` for the MySQL engine (dual-engine parity).
-    pub fn mysql_pool_options(&self) -> Result<MySqlPoolOptions, DbError> {
-        pool_options::<MySql>(self, lifetime_with_jitter(self.conn_max_lifetime))
-    }
-
     /// Live path: build options and connect a PostgreSQL pool.
     ///
     /// mirrors: `phdb.OpenAndApply` for PostgreSQL, folded together with the
@@ -190,14 +184,6 @@ impl PoolConfig {
         let dsn = self.dsn.as_deref().ok_or(DbError::MissingDsn)?;
         Ok(self.pg_pool_options()?.connect(dsn).await?)
     }
-
-    /// Live path: build options and connect a MySQL pool.
-    ///
-    /// mirrors: `phdb.OpenAndApply` for MySQL. Requires [`Self::dsn`] to be set.
-    pub async fn connect_mysql(&self) -> Result<MySqlPool, DbError> {
-        let dsn = self.dsn.as_deref().ok_or(DbError::MissingDsn)?;
-        Ok(self.mysql_pool_options()?.connect(dsn).await?)
-    }
 }
 
 /// Build a `sqlx` [`PoolOptions`](sqlx::pool::PoolOptions) for any engine, using
@@ -205,8 +191,7 @@ impl PoolConfig {
 ///
 /// mirrors: the knob-setting core of `phdb.Apply`. Kept generic and
 /// lifetime-injectable so it is unit-testable deterministically (the
-/// convenience [`PoolConfig::pg_pool_options`] / [`PoolConfig::mysql_pool_options`]
-/// feed it real jitter). Validates first — an invalid config never yields
+/// convenience [`PoolConfig::pg_pool_options`] feeds it real jitter). Validates first — an invalid config never yields
 /// options. A zero lifetime / idle-time is left unset (`sqlx` reads
 /// `None` as "no limit", matching Go leaving a zero `Duration` as the
 /// database/sql default of "no expiry").
@@ -486,7 +471,6 @@ mod tests {
         };
         assert!(pool_options::<Postgres>(&cfg, Duration::from_secs(60)).is_err());
         assert!(cfg.pg_pool_options().is_err());
-        assert!(cfg.mysql_pool_options().is_err());
     }
 
     #[test]
@@ -503,9 +487,6 @@ mod tests {
         assert_eq!(pg.get_max_connections(), 7);
         assert_eq!(pg.get_max_lifetime(), Some(lifetime));
         assert_eq!(pg.get_idle_timeout(), Some(Duration::from_secs(2 * MIN)));
-
-        let my = pool_options::<MySql>(&cfg, lifetime).unwrap();
-        assert_eq!(my.get_max_connections(), 7);
     }
 
     #[test]
